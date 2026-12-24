@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createHmac } from 'node:crypto';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readdirSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -18,11 +19,13 @@ const meta = http.createServer((req, res) => {
 });
 await new Promise((r) => meta.listen(0, r));
 process.env.GRAPH_URL = `http://127.0.0.1:${meta.address().port}`;
+process.env.TRUST_PROXY = 'cloudflare';
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), 'prosa-'));
 const { default: app } = await import('../server/app.js');
 const { normPhone, inHours, tick } = await import('../server/engine.js');
 const { isPublicIp, validHookUrl } = await import('../server/hooks.js');
 const { run, get } = await import('../server/db.js');
+const { backup, BACKUPS } = await import('../server/backup.js');
 const srv = app.listen(0); await new Promise((r) => srv.on('listening', r));
 const base = `http://127.0.0.1:${srv.address().port}`;
 test.after(() => { srv.closeAllConnections(); srv.close(); meta.closeAllConnections(); meta.close(); });
@@ -165,4 +168,22 @@ test('arquivo perigoso é baixado, nunca aberto na página', async () => {
   const r = await a('POST', `/api/chats/${c.id}/messages`, { file: { name: 'x.html', type: 'text/html', data: Buffer.from('<script>1</script>').toString('base64') } });
   const res = await fetch(`${base}/api/media/${r.data.id}`); assert.equal(res.status, 401);
   const m = await a('GET', `/api/media/${r.data.id}`); assert.equal(m.status, 200);
+});
+test('IP inventado no cabeçalho não engana o limite de tentativas', () => {
+  const ip = (xff) => { const q = Object.create(app.request); q.app = app; q.headers = { 'x-forwarded-for': xff }; q.socket = q.connection = { remoteAddress: '10.0.0.5' }; return q.ip; };
+  assert.equal(ip('1.2.3.4, 200.150.10.9, 172.68.1.1, 10.1.1.1'), '200.150.10.9');
+  assert.equal(ip('200.150.10.9'), '200.150.10.9');
+});
+test('atrás de HTTPS o cookie é seguro, e a checagem de saúde responde', async () => {
+  const r = await fetch(`${base}/api/login`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-proto': 'https' }, body: JSON.stringify({ email: 'a@x.com', password: 'segredo123' }) });
+  assert.match(r.headers.get('set-cookie'), /HttpOnly; Secure/);
+  assert.equal((await fetch(`${base}/healthz`)).status, 200);
+});
+test('backup é um banco válido e guarda só os 7 últimos', () => {
+  let f; for (let i = 1; i <= 9; i++) f = backup(new Date(Date.UTC(2026, 0, i)));
+  const files = readdirSync(BACKUPS);
+  assert.equal(files.length, 7); assert.ok(!files.includes('prosa-2026-01-02.db'));
+  const b = new DatabaseSync(f, { readOnly: true });
+  assert.equal(b.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
+  assert.equal(b.prepare('SELECT COUNT(*) n FROM messages').get().n, get('SELECT COUNT(*) n FROM messages').n); b.close();
 });

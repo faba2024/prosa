@@ -8,8 +8,6 @@ FROM node:22-slim
 WORKDIR /app
 ENV NODE_ENV=production DATA_DIR=/data
 COPY --from=build /app /app
-RUN mkdir /data && chown node /data
-USER node
-VOLUME /data
 EXPOSE 3000
-CMD ["node", "server/index.js"]
+# A hospedagem monta o disco como root: ajusta o dono e só então roda o app sem privilégios.
+CMD ["sh", "-c", "mkdir -p /data && chown -R node:node /data && exec setpriv --reuid=node --regid=node --init-groups node server/index.js"]

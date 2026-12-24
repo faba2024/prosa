@@ -1,0 +1,19 @@
+# Publica o Prosa no Render (web service + disco). O disco exige plano pago.
+services:
+  - type: web
+    name: prosa
+    runtime: docker
+    plan: starter
+    region: virginia # a região mais perto do Brasil
+    healthCheckPath: /healthz
+    autoDeployTrigger: commit
+    maxShutdownDelaySeconds: 30
+    disk:
+      name: dados
+      mountPath: /data
+      sizeGB: 5 # dá para aumentar depois, não para diminuir
+    envVars:
+      - key: APP_SECRET
+        generateValue: true
+      - key: TRUST_PROXY
+        value: cloudflare

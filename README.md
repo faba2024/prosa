@@ -34,7 +34,22 @@ Para desenvolver, use `npm run dev`. Para testar, `npm test`.
 
 O servidor precisa estar em HTTPS público. Fora da janela de 24 horas o WhatsApp só aceita modelos aprovados.
 
-## Publicar
+## Publicar no Render
+
+1. Abra https://render.com/deploy?repo=https://github.com/faba2024/prosa e entre na sua conta.
+2. Confira o valor mostrado (o disco exige plano pago) e confirme. O `render.yaml` configura o resto.
+3. No fim, abra o endereço `https://...onrender.com` e crie a sua conta em **Criar conta**.
+
+Cada push na `main` publica de novo, com uma breve interrupção. Para trocar o plano de um cliente, use a aba Shell do serviço: `node server/set-plan.js cliente@empresa.com equipe`.
+
+**Não apague nem troque `APP_SECRET`:** sem ela, os tokens do WhatsApp precisam ser informados de novo. Guarde uma cópia.
+
+### Backup
+
+O servidor copia o banco todo dia para `/data/backups` e guarda as 7 últimas cópias. Elas ficam no mesmo disco: baixe uma de tempos em tempos.
+A cópia não inclui os anexos, que ficam em `/data/uploads`. Para restaurar, pare o servidor, apague `prosa.db-wal` e `prosa.db-shm` e coloque a cópia no lugar de `prosa.db`.
+
+## Publicar em outro servidor
 
 ```bash
 docker build -t prosa .

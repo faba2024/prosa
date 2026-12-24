@@ -9,9 +9,11 @@ const DAY = 864e5;
 
 // ---- tempo real (SSE) ----
 const clients = new Set();
+let stopping = false;
 export const addClient = (c) => { clients.add(c); return () => clients.delete(c); };
 export const isOnline = (userId) => [...clients].some((c) => c.userId === userId);
 export const dropUser = (userId) => { for (const c of clients) if (c.userId === userId) c.res.end(); };
+export const closeClients = () => { stopping = true; for (const c of clients) c.res.end(); };
 export const emit = (orgId, type, id) => { for (const c of clients) if (c.orgId === orgId) c.res.write(`data: ${JSON.stringify({ type, id })}\n\n`); };
 
 // ---- telefone ----
@@ -239,6 +241,7 @@ export async function tick() {
     }
     for (const c of all("SELECT * FROM campaigns WHERE status = 'running' AND start_at <= ?", now())) {
       for (const it of all("SELECT * FROM campaign_items WHERE campaign_id = ? AND status = 'pending' LIMIT 20", c.id)) {
+        if (stopping) return;
         if (get('SELECT status FROM campaigns WHERE id = ?', c.id)?.status !== 'running') break;
         const set = (status, error = null, mid = null) => run('UPDATE campaign_items SET status = ?, error = ?, message_id = ? WHERE campaign_id = ? AND contact_id = ?', status, error, mid, c.id, it.contact_id);
         const contact = get('SELECT * FROM contacts WHERE id = ?', it.contact_id);

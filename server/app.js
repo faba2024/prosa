@@ -11,7 +11,13 @@ const { fail, emit } = E;
 const app = express();
 export default app;
 app.disable('x-powered-by');
-if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY));
+// Número de proxies, ou "cloudflare" para confiar na rede interna da hospedagem e nos IPs da Cloudflare
+// (cloudflare.com/ips). Assim vale o IP real do visitante, e não um inventado por ele no cabeçalho.
+const CLOUDFLARE = ['loopback', 'linklocal', 'uniquelocal', '100.64.0.0/10', '173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18', '108.162.192.0/18', '190.93.240.0/20', '188.114.96.0/20', '197.234.240.0/22', '198.41.128.0/17', '162.158.0.0/15', '104.16.0.0/13', '104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22',
+  '2400:cb00::/32', '2606:4700::/32', '2803:f800::/32', '2405:b500::/32', '2405:8100::/32', '2a06:98c0::/29', '2c0f:f248::/32'];
+const proxy = process.env.TRUST_PROXY;
+if (proxy) app.set('trust proxy', proxy === 'cloudflare' ? CLOUDFLARE : Number(proxy) || false);
+app.get('/healthz', (_req, res) => { get('SELECT 1 FROM orgs LIMIT 1'); res.set('cache-control', 'no-store').json({ ok: true }); });
 app.use((req, res, next) => {
   res.set({ 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'same-origin',
     'content-security-policy': "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" });
